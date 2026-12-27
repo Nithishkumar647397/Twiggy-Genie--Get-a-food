@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ALLERGENS, CITIES, DIETS } from "@/lib/constants";
 
+function formatAllergenLabel(item: string): string {
+  return item.replace(/_/g, " ");
+}
+
 export default function SignupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -56,98 +60,114 @@ export default function SignupPage() {
   }
 
   return (
-    <section className="card">
-      <h1>Sign up</h1>
-      <p className="muted">Create your account and set dietary and delivery defaults.</p>
-      <form onSubmit={onSubmit}>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+    <div className="auth-wrap">
+      <section className="card auth-card auth-card-wide">
+        <div className="auth-card-header">
+          <h1>Create account</h1>
+          <p>Set your diet, allergen blocks, city, and delivery address.</p>
         </div>
-        <div className="field">
-          <label htmlFor="password">Password (min 8 characters)</label>
-          <input
-            id="password"
-            type="password"
-            minLength={8}
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <div className="row">
+        <form onSubmit={onSubmit}>
+          <div className="row">
+            <div className="field">
+              <label htmlFor="email">Email</label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="password">Password (min 8 chars)</label>
+              <input
+                id="password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="row">
+            <div className="field">
+              <label htmlFor="diet">Diet</label>
+              <select id="diet" value={diet} onChange={(e) => setDiet(e.target.value)}>
+                {DIETS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="city">City</label>
+              <select id="city" value={city} onChange={(e) => setCity(e.target.value)}>
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="field">
-            <label htmlFor="diet">Diet</label>
-            <select id="diet" value={diet} onChange={(e) => setDiet(e.target.value)}>
-              {DIETS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="budget">Default budget per order in ₹ (optional)</label>
+            <input
+              id="budget"
+              type="number"
+              min={1}
+              placeholder="e.g. 400"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+            />
           </div>
+
           <div className="field">
-            <label htmlFor="city">City</label>
-            <select id="city" value={city} onChange={(e) => setCity(e.target.value)}>
-              {CITIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
+            <label htmlFor="address">Delivery address</label>
+            <textarea
+              id="address"
+              rows={2}
+              placeholder="Street, area, landmark"
+              required
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label>Blocked allergens</label>
+            <div className="checkbox-grid">
+              {ALLERGENS.map((item) => (
+                <label key={item} className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={allergens.includes(item)}
+                    onChange={() => toggleAllergen(item)}
+                  />
+                  <span>{formatAllergenLabel(item)}</span>
+                </label>
               ))}
-            </select>
+            </div>
           </div>
-        </div>
-        <div className="field">
-          <label htmlFor="budget">Budget per order in ₹ (optional)</label>
-          <input
-            id="budget"
-            type="number"
-            min={1}
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="address">Delivery address</label>
-          <textarea
-            id="address"
-            rows={2}
-            required
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label>Allergens</label>
-          <div className="checkbox-grid">
-            {ALLERGENS.map((item) => (
-              <label key={item} className="checkbox-item">
-                <input
-                  type="checkbox"
-                  checked={allergens.includes(item)}
-                  onChange={() => toggleAllergen(item)}
-                />
-                {item}
-              </label>
-            ))}
+
+          {error && <p className="error">{error}</p>}
+          <div className="form-footer">
+            <button type="submit" disabled={submitting} style={{ width: "100%" }}>
+              {submitting ? "Creating account..." : "Create account"}
+            </button>
+            <p className="form-switch">
+              Already have an account? <Link href="/login">Log in</Link>
+            </p>
           </div>
-        </div>
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Creating..." : "Create account"}
-          </button>
-          <Link href="/login" style={{ alignSelf: "center", fontSize: 14 }}>
-            Already have an account?
-          </Link>
-        </div>
-      </form>
-    </section>
+        </form>
+      </section>
+    </div>
   );
 }

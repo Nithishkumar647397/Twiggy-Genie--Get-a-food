@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ALLERGENS, CITIES, DIETS } from "@/lib/constants";
@@ -13,6 +14,10 @@ export interface ProfileFormData {
   address: string;
   lat: number | null;
   lng: number | null;
+}
+
+function formatAllergenLabel(item: string): string {
+  return item.replace(/_/g, " ");
 }
 
 export function ProfileForm({ initial }: { initial: ProfileFormData }) {
@@ -76,10 +81,14 @@ export function ProfileForm({ initial }: { initial: ProfileFormData }) {
   return (
     <form onSubmit={onSubmit}>
       {initial.email && (
-        <p className="muted" style={{ marginBottom: 16 }}>
-          Signed in as <strong>{initial.email}</strong>
-        </p>
+        <div className="signed-in-bar">
+          <span>
+            Signed in as <strong>{initial.email}</strong>
+          </span>
+          <Link href="/chat">Open chat →</Link>
+        </div>
       )}
+
       <div className="row">
         <div className="field">
           <label htmlFor="diet">Diet</label>
@@ -102,16 +111,19 @@ export function ProfileForm({ initial }: { initial: ProfileFormData }) {
           </select>
         </div>
       </div>
+
       <div className="field">
-        <label htmlFor="budget">Budget per order in ₹ (optional)</label>
+        <label htmlFor="budget">Default budget per order in ₹ (optional)</label>
         <input
           id="budget"
           type="number"
           min={1}
+          placeholder="e.g. 400"
           value={budget}
           onChange={(e) => setBudget(e.target.value)}
         />
       </div>
+
       <div className="field">
         <label htmlFor="address">Delivery address (profile only; agents cannot change this)</label>
         <textarea
@@ -122,6 +134,7 @@ export function ProfileForm({ initial }: { initial: ProfileFormData }) {
           onChange={(e) => setAddress(e.target.value)}
         />
       </div>
+
       <div className="row">
         <div className="field">
           <label htmlFor="lat">Latitude (optional)</label>
@@ -129,6 +142,7 @@ export function ProfileForm({ initial }: { initial: ProfileFormData }) {
             id="lat"
             type="number"
             step="any"
+            placeholder="Uses city centre if blank"
             value={lat}
             onChange={(e) => setLat(e.target.value)}
           />
@@ -139,13 +153,15 @@ export function ProfileForm({ initial }: { initial: ProfileFormData }) {
             id="lng"
             type="number"
             step="any"
+            placeholder="Uses city centre if blank"
             value={lng}
             onChange={(e) => setLng(e.target.value)}
           />
         </div>
       </div>
+
       <div className="field">
-        <label>Allergens</label>
+        <label>Blocked allergens</label>
         <div className="checkbox-grid">
           {ALLERGENS.map((item) => (
             <label key={item} className="checkbox-item">
@@ -154,14 +170,16 @@ export function ProfileForm({ initial }: { initial: ProfileFormData }) {
                 checked={allergens.includes(item)}
                 onChange={() => toggleAllergen(item)}
               />
-              {item}
+              <span>{formatAllergenLabel(item)}</span>
             </label>
           ))}
         </div>
       </div>
+
       {error && <p className="error">{error}</p>}
       {message && <p className="success">{message}</p>}
-      <div className="actions">
+
+      <div className="form-footer form-footer-row">
         <button type="submit" disabled={saving}>
           {saving ? "Saving..." : "Save profile"}
         </button>

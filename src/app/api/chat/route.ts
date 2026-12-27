@@ -1,10 +1,9 @@
-import { google } from "@ai-sdk/google";
-import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
 import { NextResponse } from "next/server";
 import { formatAgentError, isRateLimitError, logAgentError } from "@/lib/agent/errors";
-import { createMcpAgentTools } from "@/lib/agent/mcp-bridge";
-import { buildSystemPrompt } from "@/lib/agent/system-prompt";
-import type { GateMessage } from "@/lib/agent/yes-gate";
+import { buildEmptyReplyFallback, type FallbackToolSummary } from "@/lib/agent/fallback";
+import type { PreviewWarningInput } from "@/lib/agent/preview-warning";
+import { startGenieStream } from "@/lib/agent/run";
 import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -39,53 +38,86 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Messages array is required." }, { status: 400 });
   }
 
-  const modelName = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
-  let closeMcp: (() => Promise<void>) | null = null;
-  let closed = false;
-  const cleanup = async () => {
-    if (closed || !closeMcp) return;
-    closed = true;
-    await closeMcp();
-  };
-
   try {
-    const bridge = await createMcpAgentTools(
-      user,
-      messages as unknown as GateMessage[]
-    );
-    closeMcp = bridge.close;
+    const { result, getWarning, cleanup } = await startGenieStream({ user, messages });
 
-    const modelMessages = await convertToModelMessages(messages, {
-      tools: bridge.tools,
-    });
-
-    const result = streamText({
-      model: google(modelName),
-      system: buildSystemPrompt(user, bridge.constraints),
-      messages: modelMessages,
-      tools: bridge.tools,
-      stopWhen: stepCountIs(8),
-      onFinish: () => {
-        void cleanup();
-      },
-      onAbort: () => {
-        void cleanup();
-      },
-      onError: ({ error }) => {
-        logAgentError("streamText.onError", error);
-        void cleanup();
-      },
-    });
-
-    return result.toUIMessageStreamResponse({
+    // Server-wrap the UI stream so high-value (> ₹2000) and profile-budget preview
+    // warnings are ALWAYS appended directly by server code, never left to the LLM.
+    const stream = createUIMessageStream({
       onError: (err) => {
         logAgentError("uiStream.onError", err);
         void cleanup();
         return formatAgentError(err);
       },
+      execute: async ({ writer }) => {
+        const previews: PreviewWarningInput[] = [];
+        const toolCalls: FallbackToolSummary[] = [];
+        const toolNameByCallId = new Map<string, string>();
+        let textBuffer = "";
+        let hadError = false;
+
+        try {
+          const uiStream = result.toUIMessageStream({
+            onError: (err) => {
+              hadError = true;
+              logAgentError("uiStream.innerOnError", err);
+              return formatAgentError(err);
+            },
+          });
+
+          for await (const chunk of uiStream as AsyncIterable<Record<string, unknown>>) {
+            const type = chunk.type;
+            if (type === "text-delta" && typeof chunk.delta === "string") {
+              textBuffer += chunk.delta;
+            } else if (type === "tool-input-start" && typeof chunk.toolCallId === "string" && typeof chunk.toolName === "string") {
+              toolNameByCallId.set(chunk.toolCallId, chunk.toolName);
+            } else if (type === "tool-output-available" && typeof chunk.toolCallId === "string") {
+              const name = toolNameByCallId.get(chunk.toolCallId) ?? "tool";
+              const out =
+                chunk.output && typeof chunk.output === "object"
+                  ? (chunk.output as Record<string, unknown>)
+                  : null;
+              const isError = out?.isError === true;
+              const errorMessage =
+                isError && out?.error && typeof out.error === "object"
+                  ? String((out.error as { message?: unknown }).message ?? "")
+                  : undefined;
+              toolCalls.push({ name, isError, ...(errorMessage ? { errorMessage } : {}) });
+              if (name === "preview_order" && out && !isError) {
+                previews.push(out as PreviewWarningInput);
+              }
+            } else if (type === "error") {
+              hadError = true;
+            }
+            writer.write(chunk as Parameters<typeof writer.write>[0]);
+          }
+
+          if (!hadError) {
+            const fallback = buildEmptyReplyFallback({ text: textBuffer, toolCalls });
+            if (fallback) {
+              const textId = `server-fallback-${Date.now()}`;
+              writer.write({ type: "text-start", id: textId });
+              writer.write({ type: "text-delta", id: textId, delta: fallback });
+              writer.write({ type: "text-end", id: textId });
+              textBuffer += fallback;
+            }
+
+            const warning = getWarning(previews);
+            if (warning) {
+              const textId = `server-warning-${Date.now()}`;
+              writer.write({ type: "text-start", id: textId });
+              writer.write({ type: "text-delta", id: textId, delta: `\n\n${warning}` });
+              writer.write({ type: "text-end", id: textId });
+            }
+          }
+        } finally {
+          await cleanup();
+        }
+      },
     });
+
+    return createUIMessageStreamResponse({ stream });
   } catch (err) {
-    await cleanup();
     logAgentError("route.catch", err);
     const message = formatAgentError(err);
     const status = isRateLimitError(err) ? 429 : 500;

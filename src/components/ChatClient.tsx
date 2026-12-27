@@ -18,6 +18,7 @@ interface ChatProfile {
 const STARTER_PROMPTS = [
   "Find something spicy under ₹300 that arrives quickly",
   "Show me top-rated open restaurants",
+  "What's a safe dessert under ₹150?",
   "What's in my cart?",
 ];
 
@@ -86,10 +87,9 @@ export function ChatClient({
   }, []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, status]);
 
-  // Refresh live cart whenever a chat turn completes or tool output arrives.
   const prevStatusRef = useRef(status);
   useEffect(() => {
     if (prevStatusRef.current !== "ready" && status === "ready") {
@@ -153,11 +153,11 @@ export function ChatClient({
 
   return (
     <div className="chat-layout">
-      <section className="card chat-card">
+      <section className="card chat-card" aria-label="Genie chat">
         <div className="chat-header">
-          <h1 style={{ marginBottom: 4 }}>Genie Chat</h1>
+          <h1>Genie Chat</h1>
           <div className="badge-row">
-            <span className="badge">City: {profile.city}</span>
+            <span className="badge">{profile.city}</span>
             <span className="badge">Diet: {profile.diet}</span>
             <span className="badge">
               Allergens: {profile.allergens.length > 0 ? profile.allergens.join(", ") : "none"}
@@ -168,11 +168,11 @@ export function ChatClient({
 
         <div className="chat-messages">
           {messages.length === 0 && (
-            <div>
-              <p className="muted" style={{ marginBottom: 8 }}>
-                Ask Genie to find dishes, build a cart, edit quantities, preview totals, or track
-                orders. Every order requires an explicit &ldquo;yes&rdquo; after preview (and twice
-                above ₹2000).
+            <div className="chat-empty">
+              <div className="chat-empty-title">What are you craving today?</div>
+              <p>
+                Ask Genie to find dishes, edit your cart, or preview totals. Every order waits for
+                your explicit yes (and twice above ₹2,000).
               </p>
               <div className="starters">
                 {STARTER_PROMPTS.map((prompt) => (
@@ -235,8 +235,13 @@ export function ChatClient({
           ))}
 
           {isStreaming && (
-            <div className="muted" style={{ fontSize: 13 }}>
-              Genie is thinking...
+            <div className="typing-bubble" aria-live="polite">
+              <span className="typing-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+              <span>Genie is typing…</span>
             </div>
           )}
           <div ref={endRef} />
@@ -247,7 +252,8 @@ export function ChatClient({
         <form className="chat-form" onSubmit={(e) => void onSubmit(e)}>
           <input
             type="text"
-            placeholder="Ask Genie what you feel like eating..."
+            placeholder="Message Genie..."
+            aria-label="Message Genie"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={isStreaming}
@@ -264,13 +270,13 @@ export function ChatClient({
         </form>
       </section>
 
-      <aside className="card cart-panel">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h1 style={{ fontSize: 18, margin: 0 }}>Live Cart</h1>
+      <aside className="card cart-panel" aria-label="Live cart">
+        <div className="cart-header">
+          <h2>Live Cart</h2>
           <button
             type="button"
             className="secondary"
-            style={{ padding: "4px 8px", fontSize: 12 }}
+            style={{ padding: "5px 10px", fontSize: 12 }}
             onClick={() => void refreshCart()}
             disabled={cartBusy}
           >
@@ -279,8 +285,8 @@ export function ChatClient({
         </div>
 
         {cart.restaurant ? (
-          <div style={{ marginTop: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="cart-restaurant">
+            <div className="cart-restaurant-top">
               <strong>{cart.restaurant.name}</strong>
               <span
                 className={`badge ${cart.restaurant.is_open_now ? "badge-open" : "badge-closed"}`}
@@ -288,23 +294,23 @@ export function ChatClient({
                 {cart.restaurant.is_open_now ? "Open" : "Closed"}
               </span>
             </div>
-            <div className="muted" style={{ fontSize: 12 }}>
+            <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
               {cart.restaurant.cuisine} • {cart.restaurant.open_hours}
             </div>
           </div>
         ) : (
-          <p className="muted" style={{ marginTop: 12, marginBottom: 12, fontSize: 13 }}>
-            Your cart is empty. Ask Genie to search restaurants and add a dish.
+          <p className="cart-empty">
+            Your cart is empty. Ask Genie to search restaurants and add a safe dish.
           </p>
         )}
 
         {cart.items.length > 0 && (
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: 6 }}>
             {cart.items.map((item) => (
               <div key={item.dish_id} className="cart-item">
                 <div>
-                  <div>{item.name}</div>
-                  <div className="muted" style={{ fontSize: 12 }}>
+                  <div className="cart-item-name">{item.name}</div>
+                  <div className="cart-item-meta">
                     ₹{item.unit_price} × {item.qty} = ₹{item.line_total}
                   </div>
                 </div>
@@ -318,9 +324,7 @@ export function ChatClient({
                   >
                     −
                   </button>
-                  <span style={{ minWidth: 18, textAlign: "center", fontSize: 13 }}>
-                    {item.qty}
-                  </span>
+                  <span className="cart-qty-count">{item.qty}</span>
                   <button
                     type="button"
                     className="secondary"
@@ -335,8 +339,8 @@ export function ChatClient({
             ))}
 
             <div className="cart-summary">
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span className="muted">ETA</span>
+              <div className="cart-row">
+                <span className="muted">Estimated ETA</span>
                 <span>{cart.eta_minutes ? `${cart.eta_minutes} min` : "—"}</span>
               </div>
               <div className="cart-total">
@@ -344,16 +348,15 @@ export function ChatClient({
                 <span>₹{cart.total}</span>
               </div>
               {cart.total > 2000 && (
-                <div className="muted" style={{ fontSize: 12, color: "var(--accent)" }}>
-                  Above ₹2000: Genie will ask you to confirm twice before placing.
+                <div className="cart-warning">
+                  Above ₹2,000: Genie will ask you to confirm twice before placing.
                 </div>
               )}
             </div>
 
             <button
               type="button"
-              className="secondary"
-              style={{ marginTop: 10, width: "100%", fontSize: 12, padding: "6px 10px" }}
+              className="secondary cart-clear-btn"
               onClick={() => void handleClearCart()}
               disabled={cartBusy}
             >
@@ -364,9 +367,9 @@ export function ChatClient({
 
         {cartError && <div className="error-banner">{cartError}</div>}
 
-        <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid var(--border)", fontSize: 12 }}>
-          <div style={{ fontWeight: 600 }}>Delivery address (profile only)</div>
-          <div className="muted">{cart.delivery_address}</div>
+        <div className="cart-address">
+          <strong>Delivery address (profile only)</strong>
+          <div>{cart.delivery_address}</div>
           <div style={{ marginTop: 4 }}>
             <Link href="/profile">Edit in Profile</Link>
           </div>

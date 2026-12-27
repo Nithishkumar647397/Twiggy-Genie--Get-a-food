@@ -36,40 +36,47 @@ export default function LoginPage() {
   }
 
   return (
-    <section className="card">
-      <h1>Log in</h1>
-      <p className="muted">Sign in to manage your dietary rules and delivery address.</p>
-      <form onSubmit={onSubmit}>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+    <div className="auth-wrap">
+      <section className="card auth-card">
+        <div className="auth-card-header">
+          <h1>Log in</h1>
+          <p>Sign in to order with Genie and manage your food preferences.</p>
         </div>
-        <div className="field">
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Signing in..." : "Log in"}
-          </button>
-          <Link href="/signup" style={{ alignSelf: "center", fontSize: 14 }}>
-            Need an account?
-          </Link>
-        </div>
-      </form>
-    </section>
+        <form onSubmit={onSubmit}>
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          {error && <p className="error">{error}</p>}
+          <div className="form-footer">
+            <button type="submit" disabled={submitting} style={{ width: "100%" }}>
+              {submitting ? "Signing in..." : "Log in"}
+            </button>
+            <p className="form-switch">
+              New to Twiggy Genie? <Link href="/signup">Create an account</Link>
+            </p>
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }
