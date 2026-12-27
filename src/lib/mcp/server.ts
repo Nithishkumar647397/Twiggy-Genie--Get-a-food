@@ -256,7 +256,7 @@ export function createMcpServer(
     "preview_order",
     {
       description:
-        "Recheck all safety rules on the current cart, save an immutable snapshot, and return a single-use confirmation_id (expires in 10 minutes), total, ETA, delivery address, and whether high-value confirmation (> ₹2000) is required.",
+        "Recheck all safety rules on the current cart, save an immutable snapshot, and return a single-use confirmation_id (expires in 10 minutes), total, ETA, delivery address, requires_high_value_confirmation (> ₹2000), and profile budget info (budget, exceeds_budget, budget_warning). Does not block on budget; if exceeds_budget is true, get the user's explicit approval before calling place_order.",
       inputSchema: {},
       outputSchema: {
         confirmation_id: z.string(),
@@ -268,6 +268,9 @@ export function createMcpServer(
         eta_minutes: z.number(),
         delivery_address: z.string(),
         requires_high_value_confirmation: z.boolean(),
+        budget: z.number().nullable(),
+        exceeds_budget: z.boolean(),
+        budget_warning: z.string().nullable(),
       },
     },
     async () => runTool(() => previewOrder(user, deps))

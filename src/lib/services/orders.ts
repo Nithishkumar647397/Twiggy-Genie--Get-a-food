@@ -35,6 +35,9 @@ export interface OrderPreviewResult {
   eta_minutes: number;
   delivery_address: string;
   requires_high_value_confirmation: boolean;
+  budget: number | null;
+  exceeds_budget: boolean;
+  budget_warning: string | null;
 }
 
 export interface OrderResult {
@@ -150,6 +153,12 @@ export async function previewOrder(
       });
 
     const restaurant = state.view.restaurant!;
+    const budget = effectiveUser.budget ?? null;
+    const exceedsBudget = budget !== null && snapshot.total > budget;
+    const budgetWarning = exceedsBudget
+      ? `Total ₹${snapshot.total} exceeds profile budget ₹${budget}. Get the user's explicit approval before placing this order.`
+      : null;
+
     return {
       confirmation_id: created.id,
       expires_at: created.expiresAt.toISOString(),
@@ -171,6 +180,9 @@ export async function previewOrder(
       eta_minutes: state.view.eta_minutes!,
       delivery_address: snapshot.delivery_address,
       requires_high_value_confirmation: highValue,
+      budget,
+      exceeds_budget: exceedsBudget,
+      budget_warning: budgetWarning,
     };
   });
 }

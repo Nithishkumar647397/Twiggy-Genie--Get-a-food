@@ -604,4 +604,34 @@ describe("commerce services", () => {
     expect(removed.items).toHaveLength(0);
     expect(removed.restaurant).toBeNull();
   });
+
+  it("includes additive budget, exceeds_budget, and budget_warning fields in preview_order without blocking", async () => {
+    const { state, db, userA, userB } = seedFixture();
+
+    // userA has profile budget ₹1000: total ₹500 is within budget
+    await addToCart(userA, { dish_id: "D0001", qty: 2 }, { db, now: () => DAYTIME_IST });
+    const under = await previewOrder(userA, { db, now: () => DAYTIME_IST });
+    expect(under.total).toBe(500);
+    expect(under.budget).toBe(1000);
+    expect(under.exceeds_budget).toBe(false);
+    expect(under.budget_warning).toBeNull();
+
+    // Increase total to ₹1250 (> ₹1000 profile budget): warns without blocking
+    await addToCart(userA, { dish_id: "D0001", qty: 3 }, { db, now: () => DAYTIME_IST });
+    const over = await previewOrder(userA, { db, now: () => DAYTIME_IST });
+    expect(over.total).toBe(1250);
+    expect(over.budget).toBe(1000);
+    expect(over.exceeds_budget).toBe(true);
+    expect(over.budget_warning).toContain("1250");
+    expect(over.budget_warning).toContain("1000");
+    expect(over.budget_warning?.toLowerCase()).toContain("explicit approval");
+
+    // Profile row budget matches preview budget (null for userB)
+    state.profiles.find((p) => p.user_id === userB.id)!.budget = null;
+    await addToCart(userB, { dish_id: "D0001", qty: 1 }, { db, now: () => DAYTIME_IST });
+    const noBudget = await previewOrder(userB, { db, now: () => DAYTIME_IST });
+    expect(noBudget.budget).toBeNull();
+    expect(noBudget.exceeds_budget).toBe(false);
+    expect(noBudget.budget_warning).toBeNull();
+  });
 });

@@ -100,6 +100,14 @@ describe("MCP server tool registration", () => {
       const placeOrderTool = tools.find((t) => t.name === "place_order")!;
       expect(placeOrderTool.description).toContain("2000");
       expect(placeOrderTool.description?.toLowerCase()).toContain("explicitly agrees");
+
+      const previewTool = tools.find((t) => t.name === "preview_order")!;
+      const previewProps = (previewTool.outputSchema as { properties?: Record<string, unknown> })
+        .properties;
+      expect(previewProps).toHaveProperty("budget");
+      expect(previewProps).toHaveProperty("exceeds_budget");
+      expect(previewProps).toHaveProperty("budget_warning");
+      expect(previewTool.description?.toLowerCase()).toContain("explicit approval");
     } finally {
       await client.close();
       await server.close();
