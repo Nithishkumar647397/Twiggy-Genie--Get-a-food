@@ -41,6 +41,7 @@ export const CITY_DEFAULT_COORDS: Record<string, Coords> = {
 };
 
 export const EXTRA_CONFIRM_THRESHOLD_INR = 2000;
+export const CONFIRMATION_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const TIMEZONE = "Asia/Kolkata";
 
 /** Fixed category map for all 46 verified base dish names in /data/dishes.json. */
@@ -103,5 +104,5 @@ export function lookupDishCategory(name: string): string | undefined {
 }
 
 export function defaultAddressForCity(city: string): string {
-  return `Default Delivery Address, ${city}`;
+  return `City centre, ${city}`;
 }

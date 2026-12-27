@@ -9,6 +9,18 @@ import { profiles, users } from "@/db/schema";
 export const SESSION_COOKIE_NAME = "tg_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
+export interface AuthenticatedUser {
+  id: string;
+  email: string | null;
+  diet: string;
+  allergens: string[];
+  city: string;
+  budget: number | null;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+}
+
 interface SessionPayload {
   uid: string;
   exp: number;
@@ -99,20 +111,12 @@ export function clearSessionCookie(res: NextResponse): void {
   });
 }
 
-export async function getSessionUser() {
-  const cookieStore = await cookies();
-  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!raw) return null;
-
-  const payload = verifySessionCookieValue(raw);
-  if (!payload) return null;
-
+async function fetchUserById(userId: string): Promise<AuthenticatedUser | null> {
   const db = getDb();
   const [row] = await db
     .select({
       id: users.id,
       email: users.email,
-      createdAt: users.createdAt,
       diet: profiles.diet,
       allergens: profiles.allergens,
       city: profiles.city,
@@ -123,13 +127,24 @@ export async function getSessionUser() {
     })
     .from(users)
     .innerJoin(profiles, eq(profiles.userId, users.id))
-    .where(eq(users.id, payload.uid))
+    .where(eq(users.id, userId))
     .limit(1);
 
   return row ?? null;
 }
 
-export async function getUserByBearerToken(token: string) {
+export async function getSessionUser(): Promise<AuthenticatedUser | null> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!raw) return null;
+
+  const payload = verifySessionCookieValue(raw);
+  if (!payload) return null;
+
+  return fetchUserById(payload.uid);
+}
+
+export async function getUserByBearerToken(token: string): Promise<AuthenticatedUser | null> {
   if (!token) return null;
   const db = getDb();
   const tokenHash = hashToken(token);
@@ -151,4 +166,33 @@ export async function getUserByBearerToken(token: string) {
     .limit(1);
 
   return row ?? null;
+}
+
+function parseCookieHeader(header: string | null, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+/** Authenticates a request via Authorization: Bearer <token> or signed session cookie. */
+export async function authenticateRequest(req: Request): Promise<AuthenticatedUser | null> {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader) {
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (!match || !match[1]) return null;
+    return getUserByBearerToken(match[1].trim());
+  }
+
+  const rawCookie = parseCookieHeader(req.headers.get("cookie"), SESSION_COOKIE_NAME);
+  if (!rawCookie) return null;
+  const payload = verifySessionCookieValue(rawCookie);
+  if (!payload) return null;
+  return fetchUserById(payload.uid);
 }

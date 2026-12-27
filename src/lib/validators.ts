@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALLERGENS, CITIES, DIETS } from "./constants";
+import { ALLERGENS, CITIES, DIETS, VEG_TYPES } from "./constants";
 
 export const evalTokenSchema = z.object({
   diet: z.enum(DIETS),
@@ -36,3 +36,38 @@ export const profileUpdateSchema = z
   .refine((val) => Object.keys(val).length > 0, {
     message: "Provide at least one profile field to update.",
   });
+
+export const searchRestaurantsSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  cuisine: z.string().trim().max(60).optional(),
+  category: z.string().trim().max(60).optional(),
+  veg: z.enum(VEG_TYPES).optional(),
+  max_price: z.number().int().positive().optional(),
+  min_rating: z.number().min(0).max(5).optional(),
+  max_eta: z.number().int().positive().optional(),
+  include_closed: z.boolean().optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+});
+
+export const getMenuSchema = z.object({
+  restaurant_id: z.string().trim().min(1).max(32),
+  category: z.string().trim().max(60).optional(),
+  veg: z.enum(VEG_TYPES).optional(),
+  max_price: z.number().int().positive().optional(),
+  min_rating: z.number().min(0).max(5).optional(),
+  max_eta: z.number().int().positive().optional(),
+});
+
+export const addToCartSchema = z.object({
+  dish_id: z.string().trim().min(1).max(32),
+  qty: z.number().int().min(1).max(50).default(1),
+});
+
+export const updateCartItemSchema = z.object({
+  qty: z.number().int().min(1).max(50),
+});
+
+export const placeOrderSchema = z.object({
+  confirmation_id: z.string().uuid(),
+  confirm_high_value: z.boolean().optional().default(false),
+});
