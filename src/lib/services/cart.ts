@@ -288,14 +288,40 @@ export async function viewCart(
 
 export async function addToCart(
   user: AuthenticatedUser,
-  input: { dish_id: string; qty: number },
+  input: {
+    dish_id: string;
+    qty: number;
+    mode?: "add" | "set";
+    replace_dish_id?: string;
+  },
   deps: ServiceDeps = {}
 ): Promise<CartView> {
   const db = deps.db ?? getDb();
   const now = deps.now ? deps.now() : new Date();
+  const mode = input.mode ?? "add";
+  const replaceDishId = input.replace_dish_id?.trim() || undefined;
 
-  if (!Number.isInteger(input.qty) || input.qty < 1) {
-    throw new ServiceError("BAD_REQUEST", "Quantity must be a positive integer.", 400);
+  if (!Number.isInteger(input.qty) || input.qty < 0) {
+    throw new ServiceError("BAD_REQUEST", "Quantity must be a non-negative integer.", 400);
+  }
+  if (mode === "add" && input.qty < 1) {
+    throw new ServiceError(
+      "BAD_REQUEST",
+      "Quantity must be at least 1 when mode is 'add'. Use mode='set' with qty=0 to remove.",
+      400
+    );
+  }
+  if (replaceDishId && input.qty < 1) {
+    throw new ServiceError(
+      "BAD_REQUEST",
+      "Quantity must be at least 1 when swapping with replace_dish_id.",
+      400
+    );
+  }
+
+  // mode="set" with qty=0 removes the item from the cart cleanly.
+  if (mode === "set" && input.qty === 0) {
+    return removeCartItem(user, input.dish_id, deps);
   }
 
   return db.transaction(async (tx) => {
@@ -327,6 +353,7 @@ export async function addToCart(
       );
     }
 
+    // Check new dish safety & restaurant hours BEFORE modifying/removing any old item.
     throwForPolicyFailure(checkRestaurantOpen(restaurant, now));
     throwForPolicyFailure(checkDishSafety(dish, user));
 
@@ -337,10 +364,49 @@ export async function addToCart(
       .limit(1);
 
     if (!cart) {
+      if (replaceDishId) {
+        throw new ServiceError(
+          "DISH_NOT_FOUND",
+          `Cannot swap: dish "${replaceDishId}" is not in your cart.`,
+          404
+        );
+      }
       [cart] = await tx
         .insert(carts)
         .values({ userId: user.id, restaurantId: restaurant.id, updatedAt: now })
         .returning({ id: carts.id, restaurantId: carts.restaurantId });
+    } else if (replaceDishId) {
+      const existingItems = await tx
+        .select({ id: cartItems.id, dishId: cartItems.dishId, qty: cartItems.qty })
+        .from(cartItems)
+        .where(eq(cartItems.cartId, cart.id));
+
+      const oldItem = existingItems.find((i) => i.dishId === replaceDishId);
+      if (!oldItem) {
+        throw new ServiceError(
+          "DISH_NOT_FOUND",
+          `Cannot swap: dish "${replaceDishId}" is not in your cart.`,
+          404
+        );
+      }
+
+      const otherItems = existingItems.filter((i) => i.dishId !== replaceDishId);
+      if (otherItems.length > 0 && cart.restaurantId && cart.restaurantId !== restaurant.id) {
+        throw new ServiceError(
+          "DIFFERENT_RESTAURANT",
+          `Your cart has other items from restaurant "${cart.restaurantId}". Remove them before swapping to "${restaurant.id}".`,
+          409,
+          { current_restaurant_id: cart.restaurantId, requested_restaurant_id: restaurant.id }
+        );
+      }
+
+      if (replaceDishId !== dish.id) {
+        await tx.delete(cartItems).where(eq(cartItems.id, oldItem.id));
+      }
+      await tx
+        .update(carts)
+        .set({ restaurantId: restaurant.id, updatedAt: now })
+        .where(eq(carts.id, cart.id));
     } else if (cart.restaurantId && cart.restaurantId !== restaurant.id) {
       const existingItems = await tx
         .select({ dishId: cartItems.dishId })
@@ -374,9 +440,10 @@ export async function addToCart(
       .limit(1);
 
     if (existingItem) {
+      const nextQty = mode === "set" || replaceDishId === dish.id ? input.qty : existingItem.qty + input.qty;
       await tx
         .update(cartItems)
-        .set({ qty: existingItem.qty + input.qty })
+        .set({ qty: nextQty })
         .where(eq(cartItems.id, existingItem.id));
     } else {
       await tx.insert(cartItems).values({

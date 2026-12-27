@@ -543,4 +543,65 @@ describe("commerce services", () => {
     expect(cancelled.status).toBe("CANCELLED");
     expect(cancelled.cancelled_at).not.toBeNull();
   });
+
+  it("supports backward-compatible add_to_cart mode='set' (0=remove) and safe atomic replace_dish_id swaps", async () => {
+    const { state, db, userA } = seedFixture();
+
+    // Default add mode increments quantity
+    await addToCart(userA, { dish_id: "D0001", qty: 1 }, { db, now: () => DAYTIME_IST });
+    const added = await addToCart(userA, { dish_id: "D0001", qty: 1 }, { db, now: () => DAYTIME_IST });
+    expect(added.items[0].qty).toBe(2);
+
+    // mode='set' sets exact quantity
+    const setQty = await addToCart(
+      userA,
+      { dish_id: "D0001", qty: 1, mode: "set" },
+      { db, now: () => DAYTIME_IST }
+    );
+    expect(setQty.items[0].qty).toBe(1);
+
+    // Preview before swap -> swap invalidates old preview
+    const preview = await previewOrder(userA, { db, now: () => DAYTIME_IST });
+
+    // Blocked swap (peanut allergen D0003) keeps old dish D0001 untouched
+    await expect(
+      addToCart(
+        userA,
+        { dish_id: "D0003", qty: 1, replace_dish_id: "D0001" },
+        { db, now: () => DAYTIME_IST }
+      )
+    ).rejects.toMatchObject({ code: "ALLERGEN_BLOCKED" });
+    expect(state.cart_items.map((c) => c.dish_id)).toEqual(["D0001"]);
+
+    // Blocked swap (nonveg D0004) keeps old dish D0001 untouched
+    await expect(
+      addToCart(
+        userA,
+        { dish_id: "D0004", qty: 1, replace_dish_id: "D0001" },
+        { db, now: () => DAYTIME_IST }
+      )
+    ).rejects.toMatchObject({ code: "DIET_BLOCKED" });
+    expect(state.cart_items.map((c) => c.dish_id)).toEqual(["D0001"]);
+
+    // Safe swap (D0001 -> D0002) succeeds and invalidates old preview
+    const swapped = await addToCart(
+      userA,
+      { dish_id: "D0002", qty: 1, replace_dish_id: "D0001" },
+      { db, now: () => DAYTIME_IST }
+    );
+    expect(swapped.items.map((i) => i.dish_id)).toEqual(["D0002"]);
+
+    await expect(
+      placeOrder(userA, { confirmation_id: preview.confirmation_id }, { db, now: () => DAYTIME_IST })
+    ).rejects.toMatchObject({ code: "CART_CHANGED" });
+
+    // mode='set', qty=0 removes the item and clears restaurant
+    const removed = await addToCart(
+      userA,
+      { dish_id: "D0002", qty: 0, mode: "set" },
+      { db, now: () => DAYTIME_IST }
+    );
+    expect(removed.items).toHaveLength(0);
+    expect(removed.restaurant).toBeNull();
+  });
 });

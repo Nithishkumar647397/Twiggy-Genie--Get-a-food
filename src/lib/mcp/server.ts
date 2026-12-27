@@ -229,10 +229,12 @@ export function createMcpServer(
     "add_to_cart",
     {
       description:
-        "Add a dish quantity to the user's cart (one restaurant per cart). Blocks closed restaurants, diet violations, and allergen matches with a clear error reason.",
+        "Add a dish quantity to the user's cart (one restaurant per cart). Optional backward-compatible fields: mode='set' sets the exact quantity (qty=0 removes the dish); replace_dish_id atomically swaps an existing cart item with dish_id only after the new dish passes all safety and open-hours checks (if blocked, the old item stays). Any cart change invalidates a previous preview_order.",
       inputSchema: {
         dish_id: z.string().trim().min(1).max(32),
-        qty: z.number().int().min(1).max(50).default(1),
+        qty: z.number().int().min(0).max(50).default(1),
+        mode: z.enum(["add", "set"]).optional(),
+        replace_dish_id: z.string().trim().min(1).max(32).optional(),
       },
       outputSchema: cartViewShape,
     },

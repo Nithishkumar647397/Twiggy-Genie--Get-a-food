@@ -57,7 +57,7 @@ export function isRateLimitError(err: unknown): boolean {
 
 export function formatAgentError(err: unknown): string {
   if (isRateLimitError(err)) {
-    return "Genie is temporarily rate-limited by Gemini. Please wait a few seconds and try again.";
+    return "Gemini free tier limit, please wait about a minute and send again";
   }
   const obj = err as { statusCode?: number; status?: number; message?: string };
   const msg = err instanceof Error ? err.message : String(err ?? "");

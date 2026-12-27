@@ -80,7 +80,7 @@ Invoke-RestMethod -Method Post http://localhost:3000/api/eval/token `
 - **Tools (8):**
   - `search_restaurants`
   - `get_menu`
-  - `add_to_cart`
+  - `add_to_cart` (optional backward-compatible `mode: "add" | "set"` where `qty: 0` removes, and `replace_dish_id` for safe atomic swaps)
   - `view_cart`
   - `preview_order`
   - `place_order` (`confirmation_id` required; `confirm_high_value: true` required above ₹2,000)
@@ -140,7 +140,7 @@ No seeded demo email/password account exists in the database. Create a web accou
 - **Totals:** 456,216 tokens, **$0.147611** est. USD (standard pay-as-you-go equivalent), avg latency 15974 ms
 
 > **Notes:**
-> - The empty-reply fallback (`src/lib/agent/fallback.ts`) was added **after** this eval run.
+> - The empty-reply fallback (`src/lib/agent/fallback.ts`), backward-compatible `add_to_cart` `mode`/`replace_dish_id` swap/remove support, explicit dish-selection guard (`SELECTION_REQUIRED`), `stepCountIs(5)` step limit, and updated free-tier rate-limit message were all added **after** this eval run (the eval was not re-run due to free-tier quota).
 > - `evals/results.json` for this run could not be recovered from git (it was untracked and overwritten by a cancelled partial run); the partial file was deleted.
 
 ## Fixes Recorded
@@ -185,11 +185,12 @@ No seeded demo email/password account exists in the database. Create a web accou
 
 ## Known Limitations
 
+- **Gemini free-tier rate limit:** `gemini-3.5-flash-lite` on Google AI Studio's free tier is limited to 15 requests/minute (and can occasionally return HTTP `503`). `/chat` uses `stepCountIs(5)` to reduce requests per turn and shows `"Gemini free tier limit, please wait about a minute and send again"` on 429/quota errors while keeping the cart intact.
 - Chat-derived diet/allergen/budget rules and the explicit-yes check use deterministic phrase/regex matching (`session-constraints.ts`, `yes-gate.ts`) and can miss unusual phrasing.
 - Over plain `/mcp`, server code proves a valid, single-use, unexpired `preview_order` snapshot and enforces `confirm_high_value = true` above ₹2,000, not that a human typed `"yes"`.
 - Pricing currently uses `delivery_fee: 0` and `taxes: 0` (`total = subtotal`).
-- No MCP tool exists for removing or decrementing individual cart items (keeping `/mcp` at the exact 8 tools); web users adjust items via the REST-backed live cart panel on `/chat`.
-- `stopWhen: stepCountIs(8)` can halt a turn with no text reply when the requested dish does not exist in the user's city.
+- `add_to_cart` supports backward-compatible `mode="set"` (`qty=0` removes) and `replace_dish_id` for atomic swaps; the MCP tool count remains strictly 8 tools.
+- `stopWhen: stepCountIs(5)` can halt a turn before the model emits final text when a requested dish does not exist in the user's city; server-side `buildEmptyReplyFallback()` guarantees a readable non-empty reply.
 - Some seeded cities lack dishes referenced in sample intents during daytime hours (e.g., `Paneer Biryani` in open daytime Pune restaurants; `Chicken Biryani` in Delhi).
 - `@ai-sdk/google` logs a Gemini 3 `thoughtSignature` warning when replaying tool-call history across turns; it injects the documented `skip_thought_signature_validator` sentinel automatically so requests succeed.
 - Chat message history is client-side (`useChat`) and order statuses are computed from timestamps with no background worker.

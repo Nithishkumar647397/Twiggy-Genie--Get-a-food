@@ -350,4 +350,89 @@ describe("server enforcement of session constraints on Genie tool calls", () => 
     expect(placePre.allowed).toBe(false);
     expect(placePre.error?.error.code).toBe("DIET_BLOCKED");
   });
+
+  it("blocks add_to_cart for vague/cuisine requests until user names a dish or picks from options", async () => {
+    const user = makeUser({ diet: "veg", allergens: [] });
+    const db = makeFakeDb({ dishes: [biryaniDish] });
+
+    const vagueMsgs = [userMsg("a vegetarian dinner under 350")];
+    const vagueConstraints = deriveSessionConstraints(user, vagueMsgs);
+    const blocked = await enforceSessionConstraintsBeforeTool({
+      toolName: "add_to_cart",
+      args: { dish_id: "D3", qty: 1 },
+      user,
+      constraints: vagueConstraints,
+      conversationMessages: vagueMsgs,
+      db,
+    });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.error?.error.code).toBe("SELECTION_REQUIRED");
+
+    // Once assistant offered Paneer Biryani and user picks option 1, add_to_cart succeeds.
+    const pickedMsgs: GateMessage[] = [
+      userMsg("a vegetarian dinner under 350"),
+      {
+        role: "assistant",
+        parts: [{ type: "text", text: "1. Paneer Biryani (₹272) — which one would you like?" }],
+      },
+      userMsg("the first one"),
+    ];
+    const pickedConstraints = deriveSessionConstraints(user, pickedMsgs);
+    const allowed = await enforceSessionConstraintsBeforeTool({
+      toolName: "add_to_cart",
+      args: { dish_id: "D3", qty: 1 },
+      user,
+      constraints: pickedConstraints,
+      conversationMessages: pickedMsgs,
+      db,
+    });
+    expect(allowed.allowed).toBe(true);
+  });
+
+  it("allows removing via mode='set', qty=0 even under strict budget/diet/allergen limits", async () => {
+    const user = makeUser({ diet: "jain", allergens: ["peanut"] });
+    const messages = [userMsg("remove peanut chikki under 100")];
+    const constraints = deriveSessionConstraints(user, messages);
+    const db = makeFakeDb({ dishes: [peanutDish] });
+
+    const pre = await enforceSessionConstraintsBeforeTool({
+      toolName: "add_to_cart",
+      args: { dish_id: "D2", qty: 0, mode: "set" },
+      user,
+      constraints,
+      conversationMessages: messages,
+      db,
+    });
+    expect(pre.allowed).toBe(true);
+  });
+
+  it("checks net swap total (subtracting replaced item) against chat budget", async () => {
+    const user = makeUser({ diet: "veg", allergens: [] });
+    const cheaperDish: Row = {
+      id: "D4",
+      restaurant_id: "R1",
+      name: "Idli Sambar",
+      veg_type: "veg",
+      jain_friendly: true,
+      allergens: [],
+      price: 180,
+    };
+    const db = makeFakeDb({
+      dishes: [biryaniDish, cheaperDish],
+      carts: [{ id: "cart-1", user_id: user.id, restaurant_id: "R1" }],
+      cart_items: [{ id: "ci-1", cart_id: "cart-1", dish_id: "D3", qty: 1 }],
+    });
+    const messages = [userMsg("swap Paneer Biryani for Idli Sambar under 250")];
+    const constraints = deriveSessionConstraints(user, messages);
+
+    const pre = await enforceSessionConstraintsBeforeTool({
+      toolName: "add_to_cart",
+      args: { dish_id: "D4", qty: 1, mode: "set", replace_dish_id: "D3" },
+      user,
+      constraints,
+      conversationMessages: messages,
+      db,
+    });
+    expect(pre.allowed).toBe(true);
+  });
 });

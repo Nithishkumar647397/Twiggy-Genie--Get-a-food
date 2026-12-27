@@ -12,6 +12,7 @@ import {
   applyMaxPriceFilter,
   checkBudget,
   checkDishAgainstSession,
+  checkExplicitDishSelection,
   deriveSessionConstraints,
   type SessionConstraints,
 } from "./session-constraints";
@@ -159,8 +160,18 @@ export async function enforceSessionConstraintsBeforeTool(params: {
   if (toolName === "add_to_cart") {
     const dishId = typeof args.dish_id === "string" ? args.dish_id : "";
     const qty = typeof args.qty === "number" && Number.isInteger(args.qty) ? args.qty : 1;
+    const mode = args.mode === "set" ? "set" : "add";
+    const replaceDishId =
+      typeof args.replace_dish_id === "string" && args.replace_dish_id.trim()
+        ? args.replace_dish_id.trim()
+        : undefined;
 
     if (!dishId) return { allowed: true, args };
+
+    // Removing a dish (mode="set", qty=0) is always allowed regardless of diet/allergen/budget.
+    if (mode === "set" && qty === 0) {
+      return { allowed: true, args };
+    }
 
     const [dish] = await db
       .select({
@@ -178,6 +189,7 @@ export async function enforceSessionConstraintsBeforeTool(params: {
 
     if (!dish) return { allowed: true, args };
 
+    // Always enforce safety rules FIRST on the new dish so blocked swaps leave the old item untouched.
     const safety = checkDishAgainstSession(dish, constraints);
     if (!safety.ok) {
       return {
@@ -191,15 +203,41 @@ export async function enforceSessionConstraintsBeforeTool(params: {
     }
 
     const cartState = await getCurrentCartDishes(db, user.id);
-    const projectedTotal =
-      cartState.restaurantId === dish.restaurantId || cartState.items.length === 0
-        ? cartState.total + dish.price * qty
-        : dish.price * qty;
+    const existingLine = cartState.items.find((i) => i.id === dish.id);
+    const replacedLine = replaceDishId
+      ? cartState.items.find((i) => i.id === replaceDishId)
+      : undefined;
+
+    let projectedTotal: number;
+    if (replaceDishId && replacedLine) {
+      const base = cartState.total - replacedLine.lineTotal;
+      if (replaceDishId === dish.id) {
+        projectedTotal = base + dish.price * qty;
+      } else if (existingLine) {
+        projectedTotal =
+          mode === "set"
+            ? base - existingLine.lineTotal + dish.price * qty
+            : base + dish.price * qty;
+      } else {
+        projectedTotal = base + dish.price * qty;
+      }
+    } else if (mode === "set") {
+      const base = existingLine ? cartState.total - existingLine.lineTotal : cartState.total;
+      projectedTotal =
+        cartState.restaurantId === dish.restaurantId || cartState.items.length === 0
+          ? base + dish.price * qty
+          : dish.price * qty;
+    } else {
+      projectedTotal =
+        cartState.restaurantId === dish.restaurantId || cartState.items.length === 0
+          ? cartState.total + dish.price * qty
+          : dish.price * qty;
+    }
 
     const budgetCheck = checkBudget(
       projectedTotal,
       constraints,
-      `Adding ${qty} × "${dish.name}" (₹${dish.price * qty})`
+      `${replaceDishId ? "Swapping to" : mode === "set" ? "Setting" : "Adding"} ${qty} × "${dish.name}" (₹${dish.price * qty})`
     );
     if (!budgetCheck.ok) {
       return {
@@ -215,6 +253,24 @@ export async function enforceSessionConstraintsBeforeTool(params: {
               max_budget: budgetCheck.max_budget,
             },
           },
+        },
+      };
+    }
+
+    const selection = checkExplicitDishSelection({
+      dishName: dish.name,
+      conversationMessages,
+      isAlreadyInCart: Boolean(existingLine),
+      isRemoving: false,
+      isSwapping: Boolean(replaceDishId),
+    });
+    if (!selection.ok) {
+      return {
+        allowed: false,
+        args,
+        error: {
+          isError: true,
+          error: { code: selection.code, message: selection.message },
         },
       };
     }

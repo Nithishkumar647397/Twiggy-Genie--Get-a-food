@@ -17,7 +17,8 @@ export type ServiceErrorCode =
   | "CONFIRMATION_ALREADY_USED"
   | "CART_CHANGED"
   | "HIGH_VALUE_CONFIRMATION_REQUIRED"
-  | "CANNOT_CANCEL";
+  | "CANNOT_CANCEL"
+  | "SELECTION_REQUIRED";
 
 export class ServiceError extends Error {
   readonly code: ServiceErrorCode;

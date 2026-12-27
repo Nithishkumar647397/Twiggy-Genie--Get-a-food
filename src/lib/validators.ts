@@ -58,10 +58,21 @@ export const getMenuSchema = z.object({
   max_eta: z.number().int().positive().optional(),
 });
 
-export const addToCartSchema = z.object({
-  dish_id: z.string().trim().min(1).max(32),
-  qty: z.number().int().min(1).max(50).default(1),
-});
+export const addToCartSchema = z
+  .object({
+    dish_id: z.string().trim().min(1).max(32),
+    qty: z.number().int().min(0).max(50).default(1),
+    mode: z.enum(["add", "set"]).optional().default("add"),
+    replace_dish_id: z.string().trim().min(1).max(32).optional(),
+  })
+  .refine((val) => val.mode === "set" || val.qty >= 1, {
+    message: "qty must be at least 1 when mode is 'add'. Use mode='set' with qty=0 to remove.",
+    path: ["qty"],
+  })
+  .refine((val) => !val.replace_dish_id || val.qty >= 1, {
+    message: "qty must be at least 1 when swapping with replace_dish_id.",
+    path: ["qty"],
+  });
 
 export const updateCartItemSchema = z.object({
   qty: z.number().int().min(1).max(50),

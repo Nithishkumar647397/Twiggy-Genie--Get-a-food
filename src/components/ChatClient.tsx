@@ -43,7 +43,7 @@ function isToolOutputError(output: unknown): boolean {
 function formatErrorForUser(error: Error): string {
   const msg = error.message || "";
   if (/429|rate.?limit|resource_exhausted|quota/i.test(msg)) {
-    return "Genie is temporarily rate-limited by Gemini. Please wait a few seconds and try again.";
+    return "Gemini free tier limit, please wait about a minute and send again";
   }
   try {
     const parsed = JSON.parse(msg) as { error?: string; message?: string };

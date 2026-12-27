@@ -1,5 +1,5 @@
 import type { AuthenticatedUser } from "@/lib/auth";
-import type { Allergen, Diet } from "@/lib/constants";
+import { getDishBaseName, type Allergen, type Diet } from "@/lib/constants";
 import { checkDishSafety } from "@/lib/policy";
 import { extractTextFromMessage, type GateMessage } from "./yes-gate";
 
@@ -228,4 +228,103 @@ export function applyMaxPriceFilter(
   if (constraints.chatMaxBudget === null) return req;
   if (req === undefined) return constraints.chatMaxBudget;
   return Math.min(req, constraints.chatMaxBudget);
+}
+
+function normalizeForMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function singularizeWord(w: string): string {
+  return w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w;
+}
+
+function textNamesDish(text: string, dishName: string): boolean {
+  const base = normalizeForMatch(getDishBaseName(dishName));
+  if (!base) return false;
+  const normText = normalizeForMatch(text);
+  if (!normText) return false;
+  if (normText.includes(base)) return true;
+
+  const textTokens = new Set(normText.split(" ").map(singularizeWord));
+  const dishTokens = base
+    .split(" ")
+    .map(singularizeWord)
+    .filter((t) => t.length >= 3);
+
+  return dishTokens.length > 0 && dishTokens.every((t) => textTokens.has(t));
+}
+
+const OPTION_PICK_REGEX =
+  /\b(first|second|third|1st|2nd|3rd|option\s*\d+|choice\s*\d+|number\s*\d+|that\s+one|this\s+one|yes|yeah|yep|yup|sure|go\s+ahead|sounds\s+good|add\s+it|order\s+it|pick|choose|swap|replace|instead|take\s+it|both)\b/i;
+
+const EDIT_QTY_REGEX =
+  /\b(two|three|four|five|six|seven|eight|nine|ten|\d+|more|another|twice|double|make\s+it|update|set|change|remove|delete|decrease|less|fewer|keep)\b/i;
+
+export type SelectionCheckResult =
+  | { ok: true }
+  | { ok: false; code: "SELECTION_REQUIRED"; message: string };
+
+/**
+ * Enforces that Genie does not silently add a dish to cart unless:
+ * - the user is removing an item (mode='set', qty=0), OR
+ * - the user is editing quantity of a dish already in the cart, OR
+ * - the user explicitly named that dish, OR
+ * - the dish appeared in an earlier assistant message's options and the user picked from them.
+ */
+export function checkExplicitDishSelection(params: {
+  dishName: string;
+  conversationMessages: GateMessage[];
+  isAlreadyInCart: boolean;
+  isRemoving: boolean;
+  isSwapping: boolean;
+}): SelectionCheckResult {
+  const { dishName, conversationMessages, isAlreadyInCart, isRemoving, isSwapping } = params;
+  if (isRemoving) return { ok: true };
+
+  const userMessages = conversationMessages.filter((m) => m.role === "user");
+  const latestUserText =
+    userMessages.length > 0 ? extractTextFromMessage(userMessages[userMessages.length - 1]) : "";
+
+  if (isAlreadyInCart && EDIT_QTY_REGEX.test(latestUserText)) {
+    return { ok: true };
+  }
+
+  // User explicitly named the dish in their latest message.
+  if (textNamesDish(latestUserText, dishName)) {
+    return { ok: true };
+  }
+
+  // Allow earlier user message naming the dish when the latest message confirms/edits it.
+  if (
+    (OPTION_PICK_REGEX.test(latestUserText) || EDIT_QTY_REGEX.test(latestUserText)) &&
+    userMessages.slice(0, -1).some((m) => textNamesDish(extractTextFromMessage(m), dishName))
+  ) {
+    return { ok: true };
+  }
+
+  // User picked from options shown in an earlier assistant message.
+  const assistantMessages = conversationMessages.filter((m) => m.role === "assistant");
+  if (assistantMessages.length > 0) {
+    const lastAssistantText = extractTextFromMessage(
+      assistantMessages[assistantMessages.length - 1]
+    );
+    const dishWasOffered = textNamesDish(lastAssistantText, dishName);
+    const userPicked =
+      OPTION_PICK_REGEX.test(latestUserText) ||
+      /^\s*[1-3]\s*$/.test(latestUserText) ||
+      (isSwapping && /\b(swap|replace|less\s+spicy|milder|cheaper|instead)\b/i.test(latestUserText));
+    if (dishWasOffered && userPicked) {
+      return { ok: true };
+    }
+  }
+
+  return {
+    ok: false,
+    code: "SELECTION_REQUIRED",
+    message: `The user has not named "${dishName}" or picked it from options yet. Show 2–3 safe choices with prices and ETAs and ask which one they want before calling add_to_cart.`,
+  };
 }

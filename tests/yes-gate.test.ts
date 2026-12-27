@@ -242,6 +242,8 @@ describe("agent error formatting", () => {
   it("returns a readable message for Gemini rate limit / 429 errors", () => {
     expect(isRateLimitError({ statusCode: 429, message: "Too Many Requests" })).toBe(true);
     expect(isRateLimitError(new Error("RESOURCE_EXHAUSTED: quota exceeded"))).toBe(true);
-    expect(formatAgentError({ statusCode: 429, message: "Quota exceeded" })).toContain("rate-limited");
+    expect(formatAgentError({ statusCode: 429, message: "Quota exceeded" })).toBe(
+      "Gemini free tier limit, please wait about a minute and send again"
+    );
   });
 });

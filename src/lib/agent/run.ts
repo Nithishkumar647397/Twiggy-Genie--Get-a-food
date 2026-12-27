@@ -46,7 +46,7 @@ export async function startGenieStream(params: {
       system: buildSystemPrompt(params.user, bridge.constraints),
       messages: modelMessages,
       tools: bridge.tools,
-      stopWhen: stepCountIs(8),
+      stopWhen: stepCountIs(5),
       onFinish: () => {
         void cleanup();
       },
