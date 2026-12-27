@@ -13,6 +13,7 @@
     "db:seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@neondatabase/serverless": "^1.0.0",
     "bcryptjs": "^3.0.2",
     "drizzle-orm": "^0.41.0",
