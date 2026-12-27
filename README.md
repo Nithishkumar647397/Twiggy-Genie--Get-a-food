@@ -112,7 +112,7 @@ npx tsx scripts/mcp-smoke.ts http://localhost:3000
 
 ## Test Logins
 
-No seeded demo email/password account exists in the database. Create a web account at `/signup` (email + password, diet, allergens, city, delivery address) or mint a bearer token via `POST /api/eval/token`.
+demo@twiggygenie.test / <12345678> (veg, Bengaluru, peanut allergy)
 
 ## Feature Status
 
