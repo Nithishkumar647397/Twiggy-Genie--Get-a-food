@@ -5,10 +5,11 @@ export default function HomePage() {
     <section className="card">
       <h1>Twiggy Genie</h1>
       <p className="muted">
-        Phase 1 foundation is ready: Postgres schema, dataset seed, eval token endpoint, health
-        check, and web account management.
+        Order food safely with Genie — diet rules, allergen checks, live cart previews, and
+        explicit confirmation built in.
       </p>
       <div className="actions">
+        <Link href="/chat">Chat with Genie</Link>
         <Link href="/signup">Create account</Link>
         <Link href="/login">Log in</Link>
         <Link href="/profile">Profile</Link>

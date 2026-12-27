@@ -16,6 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Twiggy Genie
           </Link>
           <nav className="nav-links">
+            <Link href="/chat">Chat</Link>
             <Link href="/profile">Profile</Link>
             <Link href="/login">Log in</Link>
             <Link href="/signup">Sign up</Link>
